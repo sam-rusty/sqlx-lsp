@@ -1,0 +1,15 @@
+[package]
+name = "sqlx-lsp-zed"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+zed_extension_api = "0.7"
+

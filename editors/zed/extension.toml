@@ -1,0 +1,12 @@
+id = "sqlx-lsp"
+name = "SQLx LSP"
+description = "PostgreSQL syntax highlighting and schema-aware completion in SQLx macros."
+version = "0.1.0"
+schema_version = 1
+authors = ["Sameer Ali"]
+repository = "https://github.com/sqlx-lsp/sqlx-lsp"
+
+[language_servers.sqlx-lsp]
+name = "SQLx LSP"
+languages = ["Rust"]
+

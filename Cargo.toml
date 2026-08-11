@@ -1,0 +1,36 @@
+[workspace]
+members = [
+    "crates/sqlx-lsp-core",
+    "crates/sqlx-lsp",
+    "editors/zed",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT OR Apache-2.0"
+authors = ["Sameer Ali"]
+
+[workspace.dependencies]
+anyhow = "1.0"
+dashmap = "6.1"
+dotenvy = "0.15"
+futures-util = { version = "0.3", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sqlx = { version = "0.9", default-features = false, features = [
+    "json",
+    "postgres",
+    "runtime-tokio",
+    "tls-rustls-ring-native-roots",
+] }
+thiserror = "2.0"
+tokio = { version = "1.47", features = ["io-std", "macros", "rt-multi-thread", "sync"] }
+tower-lsp = { package = "tower-lsp-f", version = "0.26" }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tree-sitter = "0.26"
+tree-sitter-rust = "0.24"
+url = "2.5"

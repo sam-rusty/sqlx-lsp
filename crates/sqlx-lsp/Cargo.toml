@@ -1,0 +1,22 @@
+[package]
+name = "sqlx-lsp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Language server for PostgreSQL SQL embedded in SQLx Rust macros"
+
+[[bin]]
+name = "sqlx-lsp"
+path = "src/main.rs"
+
+[dependencies]
+dashmap.workspace = true
+serde_json.workspace = true
+sqlx-lsp-core = { path = "../sqlx-lsp-core" }
+tokio = { workspace = true, features = ["fs", "io-util"] }
+tower-lsp.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true

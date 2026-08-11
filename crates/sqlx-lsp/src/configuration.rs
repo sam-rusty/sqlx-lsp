@@ -1,15 +1,15 @@
 use std::path::PathBuf;
 
+use anyhow::{Context, Result};
 use sqlx_lsp_core::Settings;
 use tower_lsp::lsp_types::{InitializeParams, LspAny, WorkspaceFolders};
 
-pub(crate) fn parse_settings(value: LspAny) -> Option<Settings> {
-    serde_json::from_value(value.clone()).ok().or_else(|| {
-        value
-            .get("sqlx-lsp")
-            .cloned()
-            .and_then(|settings| serde_json::from_value(settings).ok())
-    })
+pub(crate) fn parse_settings(value: LspAny) -> Result<Settings> {
+    if let Some(settings) = value.get("sqlx-lsp").cloned() {
+        return serde_json::from_value(settings).context("invalid nested sqlx-lsp settings");
+    }
+
+    serde_json::from_value(value).context("invalid sqlx-lsp settings")
 }
 
 pub(crate) fn workspace_root(params: &InitializeParams) -> Option<PathBuf> {
@@ -22,4 +22,29 @@ pub(crate) fn workspace_root(params: &InitializeParams) -> Option<PathBuf> {
     #[allow(deprecated)]
     let uri = workspace_uri.or_else(|| params.root_uri.as_ref().map(ToString::to_string))?;
     url::Url::parse(&uri).ok()?.to_file_path().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_direct_settings() {
+        let settings = parse_settings(serde_json::json!({ "rowLimit": 42 })).unwrap();
+        assert_eq!(settings.row_limit, 42);
+    }
+
+    #[test]
+    fn parses_nested_settings() {
+        let settings =
+            parse_settings(serde_json::json!({ "sqlx-lsp": { "rowLimit": 42 } })).unwrap();
+        assert_eq!(settings.row_limit, 42);
+    }
+
+    #[test]
+    fn reports_invalid_nested_settings() {
+        let error =
+            parse_settings(serde_json::json!({ "sqlx-lsp": { "rowLimit": "many" } })).unwrap_err();
+        assert!(format!("{error:#}").contains("invalid nested sqlx-lsp settings"));
+    }
 }

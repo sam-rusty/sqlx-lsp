@@ -66,7 +66,7 @@ pub struct RustDocument {
     queries: Vec<EmbeddedQuery>,
 }
 
-#[derive(Debug, Error)]
+#[derive(Debug, Error, PartialEq, Eq)]
 pub enum RustParseError {
     #[error("failed to load the Rust Tree-sitter grammar")]
     Grammar,

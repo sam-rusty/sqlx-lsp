@@ -1,5 +1,24 @@
-use sqlx_lsp_core::{LineIndex, Position as CorePosition, RustDocument};
-use tower_lsp::lsp_types::TextDocumentContentChangeEvent;
+use sqlx_lsp_core::{LineIndex, Position as CorePosition, RustDocument, rust::RustParseError};
+use thiserror::Error;
+use tower_lsp::lsp_types::{Position, Range, TextDocumentContentChangeEvent};
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub(crate) enum DocumentError {
+    #[error("could not parse Rust document: {0}")]
+    Parse(#[from] RustParseError),
+    #[error(
+        "the Rust document changed from version {expected} to {actual}; invoke the code action again"
+    )]
+    StaleVersion { expected: i32, actual: i32 },
+    #[error("the SQLx query at source offset {source_offset} moved; invoke the code action again")]
+    QueryMoved { source_offset: usize },
+    #[error("invalid edit start position: {0:?}")]
+    InvalidEditStart(Position),
+    #[error("invalid edit end position: {0:?}")]
+    InvalidEditEnd(Position),
+    #[error("edit range starts after it ends: {0:?}")]
+    ReversedEditRange(Range),
+}
 
 #[derive(Debug)]
 pub(crate) struct DocumentState {
@@ -10,15 +29,15 @@ pub(crate) struct DocumentState {
 }
 
 impl DocumentState {
-    pub(crate) fn new(text: String, version: i32) -> Self {
+    pub(crate) fn new(text: String, version: i32) -> Result<Self, DocumentError> {
         let lines = LineIndex::new(&text);
-        let rust = RustDocument::parse(&text).unwrap_or_default();
-        Self {
+        let rust = RustDocument::parse(&text)?;
+        Ok(Self {
             version,
             text,
             lines,
             rust,
-        }
+        })
     }
 }
 
@@ -26,21 +45,24 @@ pub(crate) fn query_for_execution(
     document: &DocumentState,
     source_offset: usize,
     expected_version: i32,
-) -> Result<String, String> {
+) -> Result<String, DocumentError> {
     if document.version != expected_version {
-        return Err("the Rust document changed; invoke the code action again".into());
+        return Err(DocumentError::StaleVersion {
+            expected: expected_version,
+            actual: document.version,
+        });
     }
     document
         .rust
         .query_at_source_offset(source_offset)
         .map(|query| query.sql.clone())
-        .ok_or_else(|| "the SQLx query moved; invoke the code action again".to_string())
+        .ok_or(DocumentError::QueryMoved { source_offset })
 }
 
 pub(crate) fn apply_content_changes(
     mut text: String,
     changes: Vec<TextDocumentContentChangeEvent>,
-) -> Result<String, String> {
+) -> Result<String, DocumentError> {
     for change in changes {
         match change {
             TextDocumentContentChangeEvent::TextDocumentContentChangeWholeDocument(change) => {
@@ -56,9 +78,7 @@ pub(crate) fn apply_content_changes(
                             character: change.range.start.character,
                         },
                     )
-                    .ok_or_else(|| {
-                        format!("invalid edit start position: {:?}", change.range.start)
-                    })?;
+                    .ok_or(DocumentError::InvalidEditStart(change.range.start))?;
                 let end = lines
                     .offset(
                         &text,
@@ -67,12 +87,9 @@ pub(crate) fn apply_content_changes(
                             character: change.range.end.character,
                         },
                     )
-                    .ok_or_else(|| format!("invalid edit end position: {:?}", change.range.end))?;
+                    .ok_or(DocumentError::InvalidEditEnd(change.range.end))?;
                 if start > end {
-                    return Err(format!(
-                        "edit range starts after it ends: {:?}",
-                        change.range
-                    ));
+                    return Err(DocumentError::ReversedEditRange(change.range));
                 }
                 text.replace_range(start..end, &change.text);
             }
@@ -135,17 +152,20 @@ mod tests {
 
     #[test]
     fn stale_code_actions_cannot_execute_a_changed_query() {
-        let original = DocumentState::new("sqlx::query!(\"SELECT 1\")".into(), 7);
+        let original = DocumentState::new("sqlx::query!(\"SELECT 1\")".into(), 7).unwrap();
         let source_offset = original.text.find("SELECT").unwrap();
         assert_eq!(
             query_for_execution(&original, source_offset, 7).as_deref(),
             Ok("SELECT 1")
         );
 
-        let changed = DocumentState::new("sqlx::query!(\"DELETE FROM users\")".into(), 8);
-        assert_eq!(
+        let changed = DocumentState::new("sqlx::query!(\"DELETE FROM users\")".into(), 8).unwrap();
+        assert!(matches!(
             query_for_execution(&changed, source_offset, 7),
-            Err("the Rust document changed; invoke the code action again".into())
-        );
+            Err(DocumentError::StaleVersion {
+                expected: 7,
+                actual: 8
+            })
+        ));
     }
 }

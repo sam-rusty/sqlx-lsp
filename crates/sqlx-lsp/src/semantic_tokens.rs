@@ -135,7 +135,7 @@ mod tests {
     fn incremental_newline_edit_reparses_and_rehighlights_the_query() {
         let original = r##"fn f() { sqlx::query!(r#"SELECT U.code FROM users AS U WHERE U.code = $1"#, id); }"##;
         let space_after_where = original.find("WHERE ").unwrap() + "WHERE".len();
-        let original_document = DocumentState::new(original.into(), 1);
+        let original_document = DocumentState::new(original.into(), 1).unwrap();
         let start = original_document
             .lines
             .position(original, space_after_where)
@@ -162,7 +162,7 @@ mod tests {
         );
 
         let updated = apply_content_changes(original.into(), vec![change]).unwrap();
-        let updated_document = DocumentState::new(updated, 2);
+        let updated_document = DocumentState::new(updated, 2).unwrap();
         let query = updated_document.rust.queries().first().unwrap();
         assert!(query.sql.contains("WHERE\n        U.code"));
 
@@ -183,7 +183,8 @@ mod tests {
 
     #[test]
     fn semantic_tokens_exclude_crlf_line_delimiters() {
-        let document = DocumentState::new("sqlx::query!(r#\"SELECT 'one\r\ntwo'\"#)".into(), 1);
+        let document =
+            DocumentState::new("sqlx::query!(r#\"SELECT 'one\r\ntwo'\"#)".into(), 1).unwrap();
         let tokens = semantic_tokens(&document);
 
         assert!(tokens.iter().all(|token| token.length > 0));

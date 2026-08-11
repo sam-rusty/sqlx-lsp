@@ -1,3 +1,4 @@
+use anyhow::{Context, Result};
 use sqlx_lsp_core::{Catalog, PostgresDatabase, Settings};
 use tower_lsp::lsp_types::MessageType;
 
@@ -12,12 +13,14 @@ impl Backend {
                     .await;
             }
             Err(error) => {
-                self.client.log_message(MessageType::Warning, error).await;
+                self.client
+                    .log_message(MessageType::Warning, format!("{error:#}"))
+                    .await;
             }
         }
     }
 
-    pub(super) async fn refresh_schema(&self) -> Result<SchemaStats, String> {
+    pub(super) async fn refresh_schema(&self) -> Result<SchemaStats> {
         let _refresh = self.refresh_lock.lock().await;
         self.refresh_schema_locked().await
     }
@@ -25,7 +28,7 @@ impl Backend {
     pub(super) async fn apply_settings_and_refresh(
         &self,
         settings: Settings,
-    ) -> Result<Option<SchemaStats>, String> {
+    ) -> Result<Option<SchemaStats>> {
         let _refresh = self.refresh_lock.lock().await;
         let database_url_changed = {
             let mut current = write_lock(&self.settings);
@@ -42,7 +45,7 @@ impl Backend {
         Ok(None)
     }
 
-    pub(super) async fn connected_database(&self) -> Result<PostgresDatabase, String> {
+    pub(super) async fn connected_database(&self) -> Result<PostgresDatabase> {
         if let Some(database) = self.database.read().await.clone() {
             return Ok(database);
         }
@@ -57,27 +60,21 @@ impl Backend {
             .read()
             .await
             .clone()
-            .ok_or_else(|| "PostgreSQL is not connected".to_string())
+            .context("PostgreSQL is not connected")
     }
 
-    async fn refresh_schema_locked(&self) -> Result<SchemaStats, String> {
+    async fn refresh_schema_locked(&self) -> Result<SchemaStats> {
         let settings = read_lock(&self.settings).clone();
         let workspace_root = read_lock(&self.workspace_root).clone();
         let resolved = settings
             .resolve_database_url(workspace_root.as_deref())
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| {
-                "sqlx-lsp: DATABASE_URL was not found in settings, the environment, or .env"
-                    .to_string()
-            })?;
+            .context("could not resolve the PostgreSQL database URL")?
+            .context(
+                "sqlx-lsp: DATABASE_URL was not found in settings, the environment, or .env",
+            )?;
 
-        let database = PostgresDatabase::connect(resolved.expose())
-            .await
-            .map_err(|error| error.to_string())?;
-        let catalog = database
-            .load_catalog()
-            .await
-            .map_err(|error| error.to_string())?;
+        let database = PostgresDatabase::connect(resolved.expose()).await?;
+        let catalog = database.load_catalog().await?;
         let stats = SchemaStats::from_catalog(&catalog);
 
         // Only replace live state after both connection and introspection succeed.

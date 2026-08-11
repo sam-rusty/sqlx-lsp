@@ -29,6 +29,7 @@ impl Backend {
                     })))
                 }
                 Err(error) => {
+                    let error = format!("{error:#}");
                     self.client
                         .show_message(MessageType::Error, error.clone())
                         .await;
@@ -40,7 +41,7 @@ impl Backend {
                     let output = open_result_document(&self.client, &markdown).await;
                     if let Err(error) = &output {
                         self.client
-                            .log_message(MessageType::Warning, format!("{error}\n\n{markdown}"))
+                            .log_message(MessageType::Warning, format!("{error:#}\n\n{markdown}"))
                             .await;
                     }
                     self.client
@@ -58,6 +59,7 @@ impl Backend {
                     Ok(Some(serde_json::json!({ "markdown": markdown })))
                 }
                 Err(error) => {
+                    let error = format!("{error:#}");
                     self.client
                         .show_message(MessageType::Error, error.clone())
                         .await;

@@ -4,16 +4,19 @@ use tower_lsp::lsp_types::{
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams, MessageType,
 };
 
-use crate::document::{DocumentState, apply_content_changes};
+use crate::document::{DocumentError, DocumentState, apply_content_changes};
 
 use super::Backend;
 
 impl Backend {
-    pub(super) fn open_document(&self, params: DidOpenTextDocumentParams) {
-        self.documents.insert(
-            params.text_document.uri.to_string(),
-            DocumentState::new(params.text_document.text, params.text_document.version),
-        );
+    pub(super) fn open_document(
+        &self,
+        params: DidOpenTextDocumentParams,
+    ) -> Result<(), DocumentError> {
+        let document = DocumentState::new(params.text_document.text, params.text_document.version)?;
+        self.documents
+            .insert(params.text_document.uri.to_string(), document);
+        Ok(())
     }
 
     pub(super) async fn change_document(&self, params: DidChangeTextDocumentParams) {
@@ -36,9 +39,11 @@ impl Backend {
                 ),
             )),
             Some(mut document) => {
-                match apply_content_changes(document.text.clone(), params.content_changes) {
-                    Ok(text) => {
-                        *document = DocumentState::new(text, new_version);
+                let updated = apply_content_changes(document.text.clone(), params.content_changes)
+                    .and_then(|text| DocumentState::new(text, new_version));
+                match updated {
+                    Ok(updated) => {
+                        *document = updated;
                         Ok(())
                     }
                     Err(error) => Err((

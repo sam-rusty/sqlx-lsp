@@ -12,9 +12,11 @@ name = "sqlx-lsp"
 path = "src/main.rs"
 
 [dependencies]
+anyhow.workspace = true
 dashmap.workspace = true
 serde_json.workspace = true
 sqlx-lsp-core = { path = "../sqlx-lsp-core" }
+thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util"] }
 tower-lsp.workspace = true
 tracing.workspace = true

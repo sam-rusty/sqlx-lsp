@@ -4,6 +4,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use anyhow::{Context, Result, anyhow, bail};
 use tokio::io::AsyncWriteExt;
 use tower_lsp::{
     Client,
@@ -13,14 +14,16 @@ use tower_lsp::{
 const MAX_RESULT_DOCUMENTS: usize = 20;
 static RESULT_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-pub(crate) async fn open_result_document(
-    client: &Client,
-    markdown: &str,
-) -> Result<PathBuf, String> {
+pub(crate) async fn open_result_document(client: &Client, markdown: &str) -> Result<PathBuf> {
     let directory = std::env::temp_dir().join("sqlx-lsp-results");
     tokio::fs::create_dir_all(&directory)
         .await
-        .map_err(|error| format!("could not create result directory: {error}"))?;
+        .with_context(|| {
+            format!(
+                "could not create result directory at {}",
+                directory.display()
+            )
+        })?;
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -30,14 +33,15 @@ pub(crate) async fn open_result_document(
     let path = directory.join(format!("result-{timestamp}-{process}-{sequence}.md"));
     write_result_file(&path, markdown)
         .await
-        .map_err(|error| format!("could not write query result: {error}"))?;
+        .with_context(|| format!("could not write query result to {}", path.display()))?;
     prune_result_documents(&directory, &path, MAX_RESULT_DOCUMENTS).await;
-    let url = url::Url::from_file_path(&path)
-        .map_err(|_| "could not convert result path to a file URI".to_string())?;
-    let uri: Uri = url
-        .as_str()
-        .parse()
-        .map_err(|error| format!("could not build result URI: {error}"))?;
+    let url = url::Url::from_file_path(&path).map_err(|()| {
+        anyhow!(
+            "could not convert result path {} to a file URI",
+            path.display()
+        )
+    })?;
+    let uri: Uri = url.as_str().parse().context("could not build result URI")?;
     let shown = client
         .show_document(ShowDocumentParams {
             uri,
@@ -46,9 +50,9 @@ pub(crate) async fn open_result_document(
             selection: None,
         })
         .await
-        .map_err(|error| format!("the editor could not open the result document: {error}"))?;
+        .context("the editor could not open the result document")?;
     if !shown {
-        return Err("the editor declined to open the result document".into());
+        bail!("the editor declined to open the result document");
     }
     Ok(path)
 }

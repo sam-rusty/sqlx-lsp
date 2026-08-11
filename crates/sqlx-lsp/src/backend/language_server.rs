@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 
 use tower_lsp::{
     LanguageServer,
-    jsonrpc::Result,
+    jsonrpc::{Error, Result},
     lsp_types::{
         CodeActionParams, CodeActionProvider, CodeActionResponse, CompletionOptions,
         CompletionParams, CompletionResponse, DidChangeConfigurationParams,
@@ -26,7 +26,9 @@ impl LanguageServer for Backend {
         let settings = params
             .initialization_options
             .clone()
-            .and_then(parse_settings)
+            .map(parse_settings)
+            .transpose()
+            .map_err(|error| Error::invalid_params(format!("{error:#}")))?
             .unwrap_or_default();
         *write_lock(&self.settings) = settings;
         *write_lock(&self.workspace_root) = workspace_root(&params);
@@ -88,7 +90,15 @@ impl LanguageServer for Backend {
     }
 
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
-        self.open_document(params);
+        let uri = params.text_document.uri.clone();
+        if let Err(error) = self.open_document(params) {
+            self.client
+                .log_message(
+                    MessageType::Error,
+                    format!("could not open Rust document {uri}: {error:#}"),
+                )
+                .await;
+        }
     }
 
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
@@ -100,8 +110,8 @@ impl LanguageServer for Backend {
     }
 
     async fn did_change_configuration(&self, params: DidChangeConfigurationParams) {
-        if let Some(settings) = parse_settings(params.settings) {
-            match self.apply_settings_and_refresh(settings).await {
+        match parse_settings(params.settings) {
+            Ok(settings) => match self.apply_settings_and_refresh(settings).await {
                 Ok(Some(stats)) => {
                     self.client
                         .log_message(MessageType::Info, stats.message())
@@ -109,16 +119,19 @@ impl LanguageServer for Backend {
                 }
                 Ok(None) => {}
                 Err(error) => {
-                    self.client.log_message(MessageType::Warning, error).await;
+                    self.client
+                        .log_message(MessageType::Warning, format!("{error:#}"))
+                        .await;
                 }
+            },
+            Err(error) => {
+                self.client
+                    .log_message(
+                        MessageType::Warning,
+                        format!("ignored invalid sqlx-lsp workspace settings: {error:#}"),
+                    )
+                    .await;
             }
-        } else {
-            self.client
-                .log_message(
-                    MessageType::Warning,
-                    "ignored invalid sqlx-lsp workspace settings",
-                )
-                .await;
         }
     }
 

@@ -1,7 +1,6 @@
 mod backend;
 mod configuration;
 mod document;
-mod result_document;
 mod semantic_tokens;
 
 use backend::Backend;

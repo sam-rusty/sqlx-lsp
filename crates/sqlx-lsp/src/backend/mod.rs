@@ -2,7 +2,6 @@ mod actions;
 mod completion;
 mod documents;
 mod language_server;
-mod query;
 mod schema;
 
 use std::{
@@ -11,14 +10,12 @@ use std::{
 };
 
 use dashmap::DashMap;
-use sqlx_lsp_core::{PostgresDatabase, SchemaCache, Settings};
+use sqlx_lsp_core::{SchemaCache, Settings};
 use tower_lsp::Client;
 
 use crate::document::DocumentState;
 
 const REFRESH_SCHEMA_COMMAND: &str = "sqlx-lsp.refreshSchema";
-const EXECUTE_QUERY_COMMAND: &str = "sqlx-lsp.executeQuery";
-const CONFIRM_MUTATION_TITLE: &str = "Execute mutating query";
 
 #[derive(Debug)]
 pub(crate) struct Backend {
@@ -27,9 +24,9 @@ pub(crate) struct Backend {
     schema: SchemaCache,
     settings: RwLock<Settings>,
     workspace_root: RwLock<Option<PathBuf>>,
-    database: tokio::sync::RwLock<Option<PostgresDatabase>>,
     refresh_lock: tokio::sync::Mutex<()>,
     semantic_refresh_supported: AtomicBool,
+    snippet_supported: AtomicBool,
 }
 
 impl Backend {
@@ -40,9 +37,9 @@ impl Backend {
             schema: SchemaCache::default(),
             settings: RwLock::new(Settings::default()),
             workspace_root: RwLock::new(None),
-            database: tokio::sync::RwLock::new(None),
             refresh_lock: tokio::sync::Mutex::new(()),
             semantic_refresh_supported: AtomicBool::new(false),
+            snippet_supported: AtomicBool::new(false),
         }
     }
 }

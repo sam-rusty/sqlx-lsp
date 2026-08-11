@@ -19,7 +19,7 @@ use crate::{
     semantic_tokens::{SEMANTIC_TOKEN_TYPES, semantic_tokens},
 };
 
-use super::{Backend, EXECUTE_QUERY_COMMAND, REFRESH_SCHEMA_COMMAND, write_lock};
+use super::{Backend, REFRESH_SCHEMA_COMMAND, write_lock};
 
 impl LanguageServer for Backend {
     async fn initialize(&self, params: InitializeParams) -> Result<InitializeResult> {
@@ -42,7 +42,17 @@ impl LanguageServer for Backend {
                 .unwrap_or(false),
             Ordering::Relaxed,
         );
-
+        self.snippet_supported.store(
+            params
+                .capabilities
+                .text_document
+                .as_ref()
+                .and_then(|text_document| text_document.completion.as_ref())
+                .and_then(|completion| completion.completion_item.as_ref())
+                .and_then(|item| item.snippet_support)
+                .unwrap_or(false),
+            Ordering::Relaxed,
+        );
         Ok(InitializeResult {
             server_info: Some(ServerInfo {
                 name: "sqlx-lsp".into(),
@@ -69,7 +79,7 @@ impl LanguageServer for Backend {
                     },
                 )),
                 execute_command_provider: Some(ExecuteCommandOptions {
-                    commands: vec![REFRESH_SCHEMA_COMMAND.into(), EXECUTE_QUERY_COMMAND.into()],
+                    commands: vec![REFRESH_SCHEMA_COMMAND.into()],
                     ..ExecuteCommandOptions::default()
                 }),
                 code_action_provider: Some(CodeActionProvider::Bool(true)),

@@ -13,8 +13,6 @@ is intentionally only an adapter that starts and configures it.
 - Understand `SELECT`, `FROM`, `JOIN`, `WHERE`, `GROUP BY`, and `ORDER BY`.
 - Discover PostgreSQL schema data from `DATABASE_URL` or a project `.env`.
 - Refresh the in-memory catalog without restarting the editor.
-- Execute parameter-free queries with a default 500-row limit.
-- Require explicit confirmation before mutating statements.
 
 The MVP deliberately does not use `.sqlx` metadata for schema discovery and
 does not reproduce SQLx compile-time type or nullability analysis.
@@ -73,13 +71,6 @@ Example Zed settings:
     "Rust": {
       "language_servers": ["rust-analyzer", "sqlx-lsp", "..."]
     }
-  },
-  "lsp": {
-    "sqlx-lsp": {
-      "initialization_options": {
-        "rowLimit": 500
-      }
-    }
   }
 }
 ```
@@ -89,15 +80,9 @@ keeps Rust's Tree-sitter highlighting and overlays SQL tokens from `sqlx-lsp`.
 See Zed's [semantic-token documentation](https://zed.dev/docs/semantic-tokens)
 and [language-server configuration](https://zed.dev/docs/configuring-languages).
 
-Inside a SQLx query string, open code actions (`cmd-.` on macOS or `ctrl-.` on
-Linux/Windows) to:
-
-- run the query against the configured database;
-- refresh the PostgreSQL catalog.
-
-Read-only results open as a temporary Markdown document. Mutating statements
-show a confirmation dialog first. Queries containing `$1`, `$2`, and similar
-parameters explain that interactive parameter values are not implemented yet.
+Inside a Rust buffer, open code actions (`cmd-.` on macOS or `ctrl-.` on
+Linux/Windows) to refresh the PostgreSQL catalog. Query execution is not exposed
+by the language server or Zed extension.
 
 For adapter changes, rebuild the dev extension from Zed. For language-server
 changes, rerun the `cargo install` command or temporarily point
@@ -109,8 +94,7 @@ changes, rerun the `cargo install` command or temporarily point
 - Literal SQL in `query!`, `query_as!`, and `query_scalar!`; no `query_file!`.
 - No SQLx compile-time type/nullability reimplementation.
 - No `.sqlx` metadata for schema discovery.
-- No runtime parameter prompting or inference yet.
-- Text/Markdown results rather than a custom result grid.
+- No query execution; database access is limited to schema discovery.
 - The dev adapter uses a configured or `PATH` binary; release asset download is
   a publishing/distribution step after the repository URL is finalized.
 

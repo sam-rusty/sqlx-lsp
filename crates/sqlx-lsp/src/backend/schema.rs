@@ -37,30 +37,9 @@ impl Backend {
             changed
         };
         if database_url_changed {
-            // Keep the last catalog for completion, but never execute against a database that is
-            // no longer selected if connecting to the replacement fails.
-            *self.database.write().await = None;
             return self.refresh_schema_locked().await.map(Some);
         }
         Ok(None)
-    }
-
-    pub(super) async fn connected_database(&self) -> Result<PostgresDatabase> {
-        if let Some(database) = self.database.read().await.clone() {
-            return Ok(database);
-        }
-
-        let _refresh = self.refresh_lock.lock().await;
-        // Initialization or another execution may have connected while this caller waited.
-        if let Some(database) = self.database.read().await.clone() {
-            return Ok(database);
-        }
-        self.refresh_schema_locked().await?;
-        self.database
-            .read()
-            .await
-            .clone()
-            .context("PostgreSQL is not connected")
     }
 
     async fn refresh_schema_locked(&self) -> Result<SchemaStats> {
@@ -79,7 +58,6 @@ impl Backend {
 
         // Only replace live state after both connection and introspection succeed.
         self.schema.replace(catalog);
-        *self.database.write().await = Some(database);
         Ok(stats)
     }
 }

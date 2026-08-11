@@ -3,24 +3,11 @@ use std::{env, fmt, path::Path};
 use serde::Deserialize;
 use thiserror::Error;
 
-pub const DEFAULT_ROW_LIMIT: usize = 500;
-pub const MAX_ROW_LIMIT: usize = 10_000;
-
-#[derive(Clone, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Default, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     /// Optional explicit URL. Environment and `.env` discovery are used when absent.
     pub database_url: Option<String>,
-    pub row_limit: usize,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            database_url: None,
-            row_limit: DEFAULT_ROW_LIMIT,
-        }
-    }
 }
 
 impl fmt::Debug for Settings {
@@ -31,7 +18,6 @@ impl fmt::Debug for Settings {
                 "database_url",
                 &self.database_url.as_ref().map(|_| "<redacted>"),
             )
-            .field("row_limit", &self.row_limit)
             .finish()
     }
 }
@@ -77,11 +63,6 @@ pub enum ConfigError {
 }
 
 impl Settings {
-    /// The bounded limit used for query execution and displayed to the user.
-    pub fn effective_row_limit(&self) -> usize {
-        self.row_limit.clamp(1, MAX_ROW_LIMIT)
-    }
-
     pub fn resolve_database_url(
         &self,
         workspace_root: Option<&Path>,
@@ -139,7 +120,6 @@ mod tests {
     fn explicit_setting_has_priority() {
         let settings = Settings {
             database_url: Some("postgres://from-settings".into()),
-            ..Settings::default()
         };
 
         let resolved = settings.resolve_database_url(None).unwrap().unwrap();
@@ -148,27 +128,9 @@ mod tests {
     }
 
     #[test]
-    fn defaults_to_a_safe_row_limit() {
-        assert_eq!(Settings::default().row_limit, 500);
-    }
-
-    #[test]
-    fn effective_row_limit_matches_execution_bounds() {
-        let mut settings = Settings {
-            row_limit: 0,
-            ..Settings::default()
-        };
-        assert_eq!(settings.effective_row_limit(), 1);
-
-        settings.row_limit = usize::MAX;
-        assert_eq!(settings.effective_row_limit(), MAX_ROW_LIMIT);
-    }
-
-    #[test]
     fn debug_output_redacts_database_credentials() {
         let settings = Settings {
             database_url: Some("postgres://user:secret@example.com/database".into()),
-            ..Settings::default()
         };
         let resolved = settings.resolve_database_url(None).unwrap().unwrap();
 

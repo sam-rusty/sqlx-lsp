@@ -6,12 +6,6 @@ use tower_lsp::lsp_types::{Position, Range, TextDocumentContentChangeEvent};
 pub(crate) enum DocumentError {
     #[error("could not parse Rust document: {0}")]
     Parse(#[from] RustParseError),
-    #[error(
-        "the Rust document changed from version {expected} to {actual}; invoke the code action again"
-    )]
-    StaleVersion { expected: i32, actual: i32 },
-    #[error("the SQLx query at source offset {source_offset} moved; invoke the code action again")]
-    QueryMoved { source_offset: usize },
     #[error("invalid edit start position: {0:?}")]
     InvalidEditStart(Position),
     #[error("invalid edit end position: {0:?}")]
@@ -39,24 +33,6 @@ impl DocumentState {
             rust,
         })
     }
-}
-
-pub(crate) fn query_for_execution(
-    document: &DocumentState,
-    source_offset: usize,
-    expected_version: i32,
-) -> Result<String, DocumentError> {
-    if document.version != expected_version {
-        return Err(DocumentError::StaleVersion {
-            expected: expected_version,
-            actual: document.version,
-        });
-    }
-    document
-        .rust
-        .query_at_source_offset(source_offset)
-        .map(|query| query.sql.clone())
-        .ok_or(DocumentError::QueryMoved { source_offset })
 }
 
 pub(crate) fn apply_content_changes(
@@ -148,24 +124,5 @@ mod tests {
             apply_content_changes("abc".into(), changes).unwrap(),
             "a\nbX"
         );
-    }
-
-    #[test]
-    fn stale_code_actions_cannot_execute_a_changed_query() {
-        let original = DocumentState::new("sqlx::query!(\"SELECT 1\")".into(), 7).unwrap();
-        let source_offset = original.text.find("SELECT").unwrap();
-        assert_eq!(
-            query_for_execution(&original, source_offset, 7).as_deref(),
-            Ok("SELECT 1")
-        );
-
-        let changed = DocumentState::new("sqlx::query!(\"DELETE FROM users\")".into(), 8).unwrap();
-        assert!(matches!(
-            query_for_execution(&changed, source_offset, 7),
-            Err(DocumentError::StaleVersion {
-                expected: 7,
-                actual: 8
-            })
-        ));
     }
 }

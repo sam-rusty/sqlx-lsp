@@ -64,26 +64,15 @@ operators, comments, and parameters. The LSP adapter projects their ranges into
 the Rust document and encodes them as semantic tokens. Multiline ranges are
 split because an LSP semantic token cannot cross a line.
 
-Using the same lexer for highlighting, scope, and safety avoids contradictory
+Using the same lexer for highlighting and scope avoids contradictory
 interpretations of comments, quoted strings, and `$1` parameters.
 
-## 5. Refresh and execution are standard LSP operations
+## 5. Refresh is a standard LSP operation
 
-The server exposes `sqlx-lsp.refreshSchema` and `sqlx-lsp.executeQuery` through
-`workspace/executeCommand`, and offers them as code actions. This is standard
-LSP behavior rather than a Zed-only extension message.
-
-Execution follows this sequence:
-
-1. Lex and classify the statement.
-2. Reject positional parameters and multiple statements in the MVP.
-3. For read-only queries, use a `READ ONLY` transaction, wrap the query, and
-   fetch at most `rowLimit + 1` rows.
-4. For mutating or unknown statements, ask the editor for explicit confirmation.
-5. Return a structured core result and render it as Markdown in the LSP adapter.
-
-The core never decides how an editor displays results. Zed opens a temporary
-Markdown file today; another client can turn the same result into a grid later.
+The server exposes `sqlx-lsp.refreshSchema` through `workspace/executeCommand`
+and offers it as a code action. This is standard LSP behavior rather than a
+Zed-only extension message. There is no command or code action for executing an
+embedded query; PostgreSQL access is limited to catalog discovery.
 
 ## 6. Tests and useful commands
 
@@ -104,9 +93,8 @@ cargo build -p sqlx-lsp-zed --target wasm32-wasip1
 The unit tests cover macro detection, raw/ordinary string decoding, UTF-16
 positions, ordered incremental edits, live re-highlighting after inserting a
 newline, bidirectional projection, SQL lexing, alias-aware completion, catalog
-snapshot replacement, execution classification, row limiting semantics, and
-Markdown rendering. A live database test is intentionally opt-in because it
-would require credentials and external state.
+snapshot replacement, and settings parsing. A live database test is
+intentionally opt-in because it would require credentials and external state.
 
 When debugging Zed, use `dev: open language server logs`. For highlighting,
 `dev: open highlights tree view` shows which semantic tokens are applied.

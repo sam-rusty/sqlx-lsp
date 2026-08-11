@@ -1,9 +1,11 @@
+use std::sync::atomic::Ordering;
+
 use sqlx_lsp_core::{CompletionKind as CoreCompletionKind, Position as CorePosition, complete};
 use tower_lsp::{
     jsonrpc::Result,
     lsp_types::{
         CompletionItem, CompletionItemKind, CompletionItemTextEdit, CompletionParams,
-        CompletionResponse, Position, Range, TextEdit,
+        CompletionResponse, Documentation, InsertTextFormat, Position, Range, TextEdit,
     },
 };
 
@@ -39,6 +41,7 @@ impl Backend {
             return Ok(None);
         };
         let catalog = self.schema.snapshot();
+        let snippets = self.snippet_supported.load(Ordering::Relaxed);
         let completions = complete(&query.sql, sql_offset, &catalog)
             .into_iter()
             .enumerate()
@@ -47,11 +50,18 @@ impl Backend {
                 let source_end = query.source_offset_at_sql(completion.replace_range.end)?;
                 let start = document.lines.position(&document.text, source_start)?;
                 let end = document.lines.position(&document.text, source_end)?;
+                let (new_text, format) = match completion.snippet {
+                    Some(snippet) if snippets => (snippet, Some(InsertTextFormat::Snippet)),
+                    _ => (completion.insert_text, None),
+                };
                 Some(CompletionItem {
                     label: completion.label.clone(),
                     kind: Some(completion_item_kind(completion.kind)),
                     detail: completion.detail,
+                    documentation: completion.documentation.map(Documentation::String),
+                    preselect: completion.preselect.then_some(true),
                     sort_text: Some(format!("{index:04}")),
+                    insert_text_format: format,
                     text_edit: Some(CompletionItemTextEdit::TextEdit(TextEdit {
                         range: Range {
                             start: Position {
@@ -63,7 +73,7 @@ impl Backend {
                                 character: end.character,
                             },
                         },
-                        new_text: completion.label,
+                        new_text,
                     })),
                     ..CompletionItem::default()
                 })
@@ -82,5 +92,10 @@ fn completion_item_kind(kind: CoreCompletionKind) -> CompletionItemKind {
         CoreCompletionKind::View => CompletionItemKind::Interface,
         CoreCompletionKind::Column => CompletionItemKind::Field,
         CoreCompletionKind::Alias => CompletionItemKind::Variable,
+        CoreCompletionKind::EnumMember => CompletionItemKind::EnumMember,
+        CoreCompletionKind::Type => CompletionItemKind::Struct,
+        CoreCompletionKind::JoinCondition
+        | CoreCompletionKind::ColumnList
+        | CoreCompletionKind::Scaffold => CompletionItemKind::Snippet,
     }
 }

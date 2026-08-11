@@ -448,11 +448,14 @@ pub fn is_keyword(word: &str) -> bool {
             | "NOT"
             | "NULL"
             | "NULLS"
+            | "RECURSIVE"
             | "OFFSET"
             | "ON"
             | "OR"
             | "ORDER"
             | "OUTER"
+            | "OVER"
+            | "PARTITION"
             | "PRIMARY"
             | "REFERENCES"
             | "RETURNING"
@@ -478,15 +481,23 @@ pub fn is_keyword(word: &str) -> bool {
 pub fn is_builtin_function(word: &str) -> bool {
     matches!(
         word,
-        "AVG"
+        "ABS"
+            | "ARRAY_AGG"
+            | "AVG"
+            | "CEIL"
             | "COALESCE"
+            | "CONCAT"
             | "COUNT"
             | "CURRENT_SCHEMA"
             | "DATE_PART"
             | "DATE_TRUNC"
+            | "DENSE_RANK"
+            | "FLOOR"
             | "GREATEST"
             | "JSON_AGG"
             | "JSON_BUILD_OBJECT"
+            | "LAG"
+            | "LEAD"
             | "LEAST"
             | "LENGTH"
             | "LOWER"
@@ -494,9 +505,14 @@ pub fn is_builtin_function(word: &str) -> bool {
             | "MIN"
             | "NOW"
             | "NULLIF"
+            | "RANK"
+            | "ROUND"
             | "ROW_NUMBER"
+            | "STRING_AGG"
+            | "SUBSTRING"
             | "SUM"
             | "TO_CHAR"
+            | "TRIM"
             | "UPPER"
     )
 }
@@ -525,15 +541,23 @@ pub const COMPLETION_KEYWORDS: &[&str] = &[
 ];
 
 pub const BUILTIN_FUNCTIONS: &[&str] = &[
+    "ABS",
+    "ARRAY_AGG",
     "AVG",
+    "CEIL",
     "COALESCE",
+    "CONCAT",
     "COUNT",
     "CURRENT_SCHEMA",
     "DATE_PART",
     "DATE_TRUNC",
+    "DENSE_RANK",
+    "FLOOR",
     "GREATEST",
     "JSON_AGG",
     "JSON_BUILD_OBJECT",
+    "LAG",
+    "LEAD",
     "LEAST",
     "LENGTH",
     "LOWER",
@@ -541,9 +565,14 @@ pub const BUILTIN_FUNCTIONS: &[&str] = &[
     "MIN",
     "NOW",
     "NULLIF",
+    "RANK",
+    "ROUND",
     "ROW_NUMBER",
+    "STRING_AGG",
+    "SUBSTRING",
     "SUM",
     "TO_CHAR",
+    "TRIM",
     "UPPER",
 ];
 

@@ -15,9 +15,9 @@
 │                            resilient SQL analysis                       │
 │                           ┌──────────┴──────────┐                       │
 │                     semantic tokens       completions                  │
-│                           │                   │                        │
-│                    query execution     in-memory catalog                │
-│                           └──────────┬────────┘                        │
+│                                               │                        │
+│                                      in-memory catalog                │
+│                                               │                        │
 │                                  PostgreSQL via DATABASE_URL           │
 └────────────────────────────────────────────────────────────────────────┘
 ```
@@ -26,15 +26,15 @@
 
 `sqlx-lsp-core` owns all behavior that is not LSP-specific. Its inputs and
 outputs are plain Rust types, so parsing, completion, schema discovery, query
-classification, and result rendering can be tested without an editor.
+scope, and highlighting can be tested without an editor.
 
 `sqlx-lsp` translates LSP positions and requests into core calls. It keeps open
-documents, publishes capabilities, and turns refresh/execute operations into
-standard LSP code actions and commands.
+documents, publishes capabilities, and turns schema refresh into a standard LSP
+code action and command.
 
 `editors/zed` is a WebAssembly adapter. It locates the native `sqlx-lsp`
 executable and forwards initialization/workspace settings. It must not parse
-Rust, parse SQL, connect to PostgreSQL, or format query results.
+Rust, parse SQL, or connect to PostgreSQL.
 
 ## Position projection
 
@@ -57,9 +57,26 @@ in reverse when SQL token ranges become LSP semantic-token ranges.
 ## Incomplete SQL
 
 Completion is requested while a query is syntactically incomplete. A strict
-PostgreSQL parser alone is therefore insufficient. The MVP uses a resilient
-lexer plus clause/scope analysis to recover relations and aliases even from
-partial `SELECT`, `FROM`, `JOIN`, `WHERE`, `GROUP BY`, and `ORDER BY` clauses.
+PostgreSQL parser alone is therefore insufficient. The engine uses a resilient
+lexer plus clause/scope analysis, organized as a pipeline inside
+`sqlx-lsp-core/src/completion/`:
+
+- `context.rs` — where the cursor is: parenthesis nesting, a clause state
+  machine (`SELECT` list, `FROM`, `WHERE`, `INSERT` column list, `SET`,
+  `RETURNING`, `ON CONFLICT`, `USING`, casts, literals, quoted identifiers),
+  and multi-word keyword continuations (`GROUP` → `BY`).
+- `scope.rs` — which relations are visible: FROM/JOIN parsing, DML targets,
+  CTE registration (including explicit column lists), derived-table output
+  inference, correlated-subquery nesting, and UNION-arm isolation.
+- `items.rs` — suggestion construction with per-clause keyword tables, so only
+  grammatical keywords are offered at each position.
+- `literals.rs` — enum value completion inside string literals and at
+  unquoted value positions, resolved through comparisons, `IN` lists,
+  `BETWEEN`, `INSERT ... VALUES` positions, and `::type` casts.
+- `ranking.rs` — priority ordering and deduplication.
+
+Adding another SQL dialect later means swapping the keyword/function/type
+tables and the lexer; the context and scope layers operate on tokens only.
 
 ## Schema lifecycle
 
@@ -77,17 +94,8 @@ usable catalog.
 `.sqlx` metadata is intentionally ignored because it describes previously
 prepared queries, not the entire live schema.
 
-## Query execution safety
+## Database boundary
 
-Execution is a separate core service from completion. Read-only statements are
-limited to 500 rows by default and run inside a PostgreSQL `READ ONLY`
-transaction. Parameter placeholders such as `$1` are rejected in the first
-version with a clear message. `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, and
-similar statements require an explicit editor confirmation through the standard
-LSP message-request flow.
-
-Results are rendered as text/Markdown by the core and opened or logged by the
-LSP adapter. No Zed-specific result model is used, leaving room for a future
-client to display the same structured result in a rich grid. Temporary result
-files use private permissions on Unix and the adapter retains at most 20 of
-them, avoiding an unbounded cache of database output.
+The language server uses PostgreSQL only to discover schemas, relations, and
+columns for completion. It does not expose a command or code action that runs
+embedded SQL, and it does not create parameter or result documents.

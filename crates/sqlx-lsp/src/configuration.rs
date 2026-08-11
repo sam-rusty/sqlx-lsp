@@ -30,21 +30,26 @@ mod tests {
 
     #[test]
     fn parses_direct_settings() {
-        let settings = parse_settings(serde_json::json!({ "rowLimit": 42 })).unwrap();
-        assert_eq!(settings.row_limit, 42);
+        let settings =
+            parse_settings(serde_json::json!({ "databaseUrl": "postgres://direct" })).unwrap();
+        assert_eq!(settings.database_url.as_deref(), Some("postgres://direct"));
     }
 
     #[test]
     fn parses_nested_settings() {
-        let settings =
-            parse_settings(serde_json::json!({ "sqlx-lsp": { "rowLimit": 42 } })).unwrap();
-        assert_eq!(settings.row_limit, 42);
+        let settings = parse_settings(
+            serde_json::json!({ "sqlx-lsp": { "databaseUrl": "postgres://nested" } }),
+        )
+        .unwrap();
+        assert_eq!(settings.database_url.as_deref(), Some("postgres://nested"));
     }
 
     #[test]
     fn reports_invalid_nested_settings() {
-        let error =
-            parse_settings(serde_json::json!({ "sqlx-lsp": { "rowLimit": "many" } })).unwrap_err();
+        let error = parse_settings(serde_json::json!({
+            "sqlx-lsp": { "databaseUrl": 42 }
+        }))
+        .unwrap_err();
         assert!(format!("{error:#}").contains("invalid nested sqlx-lsp settings"));
     }
 }
